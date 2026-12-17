@@ -1,6 +1,8 @@
 const express=require('express'),app=express(),fs=require('fs'),crypto=require('crypto'),sharp=require('sharp')
 const {DatabaseSync}=require('node:sqlite')
-const env=process.env,prod=env.NODE_ENV==='production',port=Number(env.PORT||3010),base=env.SITE_URL||'http://localhost:'+port,pass=env.ADMIN_PASSWORD||'1234'
+const env=process.env,prod=env.NODE_ENV==='production',port=Number(env.PORT||3010),base=env.SITE_URL||'http://localhost:'+port
+if(!prod&&!env.ADMIN_PASSWORD&&!fs.existsSync('.admin-local'))fs.writeFileSync('.admin-local',crypto.randomBytes(14).toString('hex'),{mode:0o600,flag:'wx'})
+const pass=env.ADMIN_PASSWORD||(prod?'':fs.readFileSync('.admin-local','utf8').trim())
 if(prod&&(!/^https:\/\/[^/]+$/.test(base)||pass.length<12))throw Error('Set SITE_URL (https, no trailing slash) and ADMIN_PASSWORD (12+ characters)')
 const db=new DatabaseSync(env.DB_PATH||'shop.sqlite')
 db.exec(`PRAGMA journal_mode=WAL;
@@ -19,10 +21,16 @@ if(!get("SELECT * FROM sqlite_sequence WHERE name='content'")){
 run(insert,'journal','چطور گل نرگس را تازه نگه داریم؟','از کوتاه کردن ساقه تا انتخاب جای مناسب برای گلدان.','گلدان را بشویید و با آب خنک پر کنید. برگ‌هایی را که زیر سطح آب قرار می‌گیرند جدا کنید.\n\n## آب گلدان\nهر روز آب را عوض کنید. اگر انتهای ساقه نرم شده است، کمی از آن را با قیچی تمیز ببرید.\n\n## جای گلدان\nگل را دور از گرمای شوفاژ و نور مستقیم بگذارید. برای ترکیب با گل‌های دیگر، نرگس تازه بریده را ابتدا چند ساعت جدا در آب بگذارید.','/2.webp',0,0,new Date().toISOString())
 run(insert,'journal','برای تولد چه گلی انتخاب کنیم؟','سه پیشنهاد برای هدیه‌ای هماهنگ با سلیقه عزیزانتان.','از رنگ مورد علاقه او شروع کنید. لاله صورتی برای کسی که چیدمان ساده دوست دارد انتخاب خوبی است.\n\n## هدیه برای محل کار\nاگر روی میز فضای کمی هست، یک باکس کوچک انتخاب کنید که به گلدان جدا نیاز ندارد.\n\n## یک یادداشت کوتاه\nیک خاطره مشترک را در یک جمله بنویسید و همراه رزهای قرمز بفرستید.','/1.webp',0,0,new Date().toISOString())
 }
+const journal=require('./journal')
+journal.install({db,get,run,insert})
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;")
 const fa=v=>Number(v).toLocaleString('fa-IR'),money=v=>fa(v)+' تومان',total=items=>items.reduce((s,i)=>s+i.price*i.qty,0)
 const icon=n=>fs.readFileSync('node_modules/lucide-static/icons/'+n+'.svg','utf8').replace('stroke-width="2"','stroke-width="1.6"')
-const rates=()=>Object.values(get('SELECT rose,tulip,narcissus,wrap FROM rates'))
+require('./flowers').install({db,get,run,insert})
+const rates=()=>{
+  const {rose,tulip,narcissus,wrap}=get('SELECT * FROM rates')
+  return [rose,tulip,narcissus,...all('SELECT price FROM extra_flowers ORDER BY id').map(f=>f.price),wrap]
+}
 const stages=['ثبت سفارش','آماده‌سازی','تحویل به پیک','در مسیر','تحویل شد']
 const names=require('./studio-view').catalog.names
 const json=v=>JSON.stringify(v).replaceAll('<','\\u003c')
@@ -65,10 +73,10 @@ function contact(q){return q.settings.phone?`<a dir="ltr" href="tel:${esc(q.sett
 const list=k=>all('SELECT * FROM content WHERE kind=? ORDER BY id',k)
 function cards(rows){return '<div class="grid">'+rows.map(p=>`<a class="card ${p.kind}" href="/${p.kind}/${p.id}"><img width="627" height="627" loading="lazy" src="${p.image}" alt="${esc(p.title)}"><div><h3>${esc(p.title)}</h3>${p.kind==='shop'?(p.stock?money(p.price):'ناموجود'):esc(p.description)}</div><span>${icon(p.kind==='shop'?'shopping-bag':'arrow-up-left')}</span></a>`).join('')+'</div>'}
 const section=(title,path,body)=>`<section><div class="heading"><h2>${title}</h2><a href="${path}">مشاهده همه ${icon('arrow-left')}</a></div>${body}</section>`
-app.get('/',(q,r)=>page(q,r,'خرید گل و سفارش دسته‌گل سه‌بعدی',`<div class="hero"><div class="copy"><div class="eyebrow">گل‌فروشی آنلاین گل نرگس</div><h1>حست رو گل کن</h1><p>شاخه به شاخه انتخاب کن، ما برات می‌چینیم.</p><div class="actions"><a class="btn" href="/shop">${icon('shopping-bag')} خرید گل</a><a class="btn outline" href="/studio">${icon('box')} ساخت دسته‌گل سه‌بعدی</a></div></div>
+app.get('/',(q,r)=>page(q,r,'خرید گل و سفارش دسته‌گل سه‌بعدی',`<div class="hero"><div class="petals" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="copy"><div class="eyebrow">گل نرگس</div><h1>سفارش آنلاین گل</h1><p>دسته‌گل، باکس گل و طراحی سه‌بعدی</p><div class="actions"><a class="btn" href="/shop">${icon('shopping-bag')} خرید گل</a><a class="btn outline" href="/studio">${icon('box')} ساخت دسته‌گل سه‌بعدی</a></div></div>
 <div class="slide"><button aria-label="بعدی" data-slide="1">${icon('chevron-right')}</button><i></i><i></i><i></i><button aria-label="قبلی" data-slide="-1">${icon('chevron-left')}</button></div></div>
-${section('گل‌های منتخب','/shop',cards(list('shop').filter(p=>p.stock).slice(-4)))}
-<div class="banner"><h2>دسته‌گل خودت رو بساز</h2><a class="btn" href="/studio">${icon('box')} شروع طراحی</a></div>
+${section('گل‌های منتخب','/shop',cards(list('shop').filter(p=>p.stock).slice(0,4)))}
+<div class="banner"><h2>طراحی سه‌بعدی دسته‌گل</h2><a class="btn" href="/studio">${icon('box')} شروع طراحی</a></div>
 ${section('مجله گل','/journal',cards(list('journal').slice(-2).reverse()))}
 <section class="center"><h2>درباره گل نرگس</h2><p>${esc(q.settings.about)}</p><a href="/about">ارتباط با ما ←</a></section>`))
 app.get('/about',(q,r)=>page(q,r,'درباره ما و تماس',`<section class="narrow center"><img width="100" src="/logo.svg" alt=""><h1>درباره گل نرگس</h1><p>${esc(q.settings.about)}</p><h2>تماس با ما</h2>${contact(q)||'شماره تماس هنوز ثبت نشده است'}<p>${esc(q.settings.address)}</p></section>`,q.settings.about.slice(0,160)))
@@ -81,35 +89,83 @@ page(q,r,title,`<section><h1>${title}</h1>${rows.length?cards(shop?rows:rows.rev
 app.get('/'+k+'/:id',(q,r,next)=>{
 const p=get('SELECT * FROM content WHERE kind=? AND id=?',k,q.params.id)
 if(!p||String(p.id)!==q.params.id)return next()
+if(!shop){
+  const story=journal.render(p,{get,esc,base,cards,section})
+  return page(q,r,p.title,story.html,p.description,story.schema,p.image)
+}
 page(q,r,p.title,`<section class="detail"><img src="${p.image}" alt="${esc(p.title)}"><article><a href="/${k}">${title} /</a><h1>${esc(p.title)}</h1><p>${esc(p.description)}</p>${esc(p.body).split('\n').map(l=>l.startsWith('## ')?'<h2>'+l.slice(3)+'</h2>':'<p>'+l+'</p>').join('')}
 ${shop?`<h2>${money(p.price)}</h2>${!p.stock?'ناموجود':q.user?form('/add','<input type="hidden" name="id" value="'+p.id+'">','افزودن به سبد خرید'):`<a class="btn" href="/login?next=/shop/${p.id}">ورود و خرید</a>`}`:'<a class="btn" href="/shop">انتخاب گل</a>'}</article></section>`,p.description,{'@type':shop?'Product':'Article',name:p.title,image:base+p.image,description:p.description,...shop?{offers:{'@type':'Offer',priceCurrency:'IRR',price:p.price*10,availability:'https://schema.org/'+(p.stock?'InStock':'OutOfStock'),url:base+q.path}}:{headline:p.title,dateModified:p.updated,author:{'@type':'Organization',name:'گل نرگس'}}},p.image)
 })
 }
 const safeNext=v=>/^\/(shop(\/\d+)?|studio|cart|orders)$/.test(v)?v:'/orders'
-const pw=field('password','رمز عبور','','type="password" required maxlength="128"')
-app.get('/login',(q,r)=>page(q,r,'حساب کاربری',`<section class="narrow"><h1>ورود یا ثبت‌نام</h1>${form('/login',field('phone','شماره همراه','','required inputmode="tel"')+pw+`<input type="hidden" name="next" value="${safeNext(q.query.next)}"><details><summary>اولین خریدت هست؟ ثبت‌نام کن</summary>${field('name','نام و نام خانوادگی','','maxlength="80"')}<small>برای ثبت‌نام نام و رمز حداقل ۸ کاراکتری وارد کنید.</small></details>`,'ادامه')}</section>`))
+function authPage(q,r,mode,fields={},errors={}){
+  const admin=mode==='admin',register=mode==='register',next=safeNext(fields.next)
+  const title=admin?'مدیریت گل نرگس':'حساب کاربری'
+  function input(key,label,attrs,symbol){
+    const value=key==='password'?'':esc(fields[key])
+    const hidden=key==='name'&&!register
+    return `<div class="auth-field" id="row-${key}" ${hidden?'hidden':''}>
+      <label for="auth-${key}">${label}</label>
+      <div class="input-shell"><span>${icon(symbol)}</span>
+        <input id="auth-${key}" name="${key}" ${attrs} value="${value}" ${hidden?'disabled':'required'} aria-invalid="${!!errors[key]}" aria-describedby="error-${key}${key==='password'?' password-help':''}">
+        ${key==='password'?`<button class="plain" id="show-pass" type="button" aria-label="نمایش رمز عبور" aria-pressed="false">${icon('eye')}${icon('eye-off')}</button>`:''}
+      </div>
+      <small class="error" role="alert" id="error-${key}">${esc(errors[key])}</small>
+    </div>`
+  }
+  page(q,r,title,`<section class="account">
+    <div class="auth-card"><img class="auth-mark" src="/logo.svg" alt="" width="50" height="56"><h1>${title}</h1>
+    ${admin?'':`<div class="modes" aria-label="نوع حساب"><a href="/login?next=${next}" data-mode="login" aria-current="${!register}">ورود</a><a href="/login?mode=register&next=${next}" data-mode="register" aria-current="${register}">ثبت‌نام</a></div>`}
+    <form method="post" action="/login" id="auth" novalidate>
+    <input type="hidden" name="mode" value="${mode}"><input type="hidden" name="next" value="${next}">
+    ${admin?'':input('name','نام و نام خانوادگی','autocomplete="name" maxlength="80"','user-round')}
+    ${input('phone',admin?'نام کاربری':'شماره همراه','autocomplete="username" dir="ltr" '+(admin?'':'inputmode="tel" placeholder="0912 345 6789"'),admin?'user-round':'smartphone')}
+    ${input('password','رمز عبور','type="password" maxlength="128" dir="ltr" autocomplete="'+(register?'new-password':'current-password')+'"','lock-keyhole')}
+    <small id="password-help" ${register?'':'hidden'}>حداقل ۸ کاراکتر</small>
+    <small class="error" id="error-form" role="alert">${esc(errors.form)}</small>
+    <button type="submit">${register?'ساخت حساب':'ورود'}</button>
+    </form></div></section>`)
+}
+
+app.get('/login',(q,r)=>authPage(q,r,q.query.mode==='register'?'register':'login',{next:q.query.next}))
 const attempts=new Map()
 setInterval(()=>{for(const [k,v] of attempts)if(v.end<Date.now())attempts.delete(k)},600000).unref()
 app.post('/login',(q,r)=>{
-const {password,name}=q.body,phone=digits(q.body.phone);check(phone==='admin'||/^09\d{9}$/.test(phone),'شماره همراه یا نام کاربری معتبر نیست')
-check(typeof password==='string'&&password.length<=128)
-const key=q.ip+phone.slice(0,11),now=Date.now()
-if(!attempts.has(key)||attempts.get(key).end<now)attempts.set(key,{end:now+600000,n:0})
-check(++attempts.get(key).n<=10,'کمی بعد دوباره امتحان کنید')
-if(phone==='admin')check(password===pass,'ورود ناموفق بود')
-else{
-check(/^09\d{9}$/.test(phone),'شماره همراه را با ۰۹ وارد کنید')
-const row=get('SELECT hash FROM users WHERE phone=?',phone),salt=row?.hash.split(':')[0]||rand()
-const hash=salt+':'+crypto.scryptSync(password,salt,64).toString('hex')
-if(row)check(hash===row.hash,'رمز نادرست است')
-else{check(name?.trim()&&password.length>=8,'برای ثبت‌نام نام و رمز حداقل ۸ کاراکتری لازم است');run('INSERT INTO users(phone,name,hash) VALUES(?,?,?)',phone,name.trim(),hash)}
-}
-attempts.delete(key)
-const token=rand()
-run('DELETE FROM sessions WHERE expires<? OR token=?',now,q.token)
-run('INSERT INTO sessions VALUES(?,?,?)',token,phone,now+604800000)
-r.cookie('sid',token,{maxAge:604800000,httpOnly:true,sameSite:'lax',secure:prod}).redirect(303,phone==='admin'?'/saleh_admin':safeNext(q.body.next))
+  const mode=['admin','register'].includes(q.body.mode)?q.body.mode:'login',admin=mode==='admin',register=mode==='register'
+  const phone=digits(q.body.phone).replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[\s-]/g,'').replace(/^(?:\+98|0098)9/,'09')
+  const name=typeof q.body.name==='string'?q.body.name.trim():''
+  const password=typeof q.body.password==='string'?q.body.password:''
+  const errors={},ajax=q.get('Accept')==='application/json'
+  const reject=(status=400)=>ajax?r.status(status).json({errors}):authPage(q,r.status(status),mode,{phone,name,next:q.body.next},errors)
+  if(admin&&!phone)errors.phone='نام کاربری را وارد کنید.'
+  if(!admin&&!/^09\d{9}$/.test(phone))errors.phone='شماره همراه باید ۱۱ رقم باشد و با ۰۹ شروع شود.'
+  if(register&&(!name||name.length>80))errors.name='نام و نام خانوادگی را وارد کنید.'
+  if(!password.trim())errors.password='رمز عبور را وارد کنید.'
+  else if(register&&password.length<8)errors.password='رمز عبور باید حداقل ۸ کاراکتر باشد.'
+  else if(password.length>128)errors.password='رمز عبور بیش از حد طولانی است.'
+  if(Object.keys(errors).length)return reject()
+  const key=q.ip+(admin?'admin':phone),now=Date.now()
+  if(!attempts.has(key)||attempts.get(key).end<now)attempts.set(key,{end:now+600000,n:0})
+  if(++attempts.get(key).n>10){errors.form='تعداد تلاش‌ها زیاد است. ۱۰ دقیقه دیگر دوباره امتحان کنید.';return reject(429)}
+  if(admin){
+    if(phone!=='admin'||password!==pass){errors.password='نام کاربری یا رمز عبور درست نیست.';return reject()}
+  }else{
+    const row=get('SELECT hash FROM users WHERE phone=?',phone)
+    if(register&&row){errors.phone='این شماره قبلاً ثبت شده است. گزینه ورود را انتخاب کنید.';return reject()}
+    const salt=row?.hash.split(':')[0]||rand()
+    const hash=salt+':'+crypto.scryptSync(password,salt,64).toString('hex')
+    if(register)run('INSERT INTO users(phone,name,hash) VALUES(?,?,?)',phone,name,hash)
+    else if(!row||hash!==row.hash){errors.password='شماره همراه یا رمز عبور درست نیست. اگر حساب ندارید، ثبت‌نام کنید.';return reject()}
+  }
+  attempts.delete(key)
+  const token=rand()
+  run('DELETE FROM sessions WHERE expires<? OR token=?',now,q.token)
+  run('INSERT INTO sessions VALUES(?,?,?)',token,phone,now+604800000)
+  r.cookie('sid',token,{maxAge:604800000,httpOnly:true,sameSite:'lax',secure:prod})
+  const url=admin?'/saleh_admin':safeNext(q.body.next)
+  return ajax?r.json({url}):r.redirect(303,url)
 })
+
 app.post('/logout',(q,r)=>{run('DELETE FROM sessions WHERE token=?',q.token);r.clearCookie('sid').redirect('/')})
 const studio=require('./studio-view')
 app.get('/studio',(q,r)=>page(q,r,'طراحی دسته‌گل سه‌بعدی',studio.studioView({icon,form,q,rates}),'گل‌ها را با موس یا لمس بچینید، مدل و رنگ کاغذ و روبان را انتخاب کنید و دسته‌گل دلخواهتان را سفارش دهید.'))
@@ -169,9 +225,9 @@ r.type('html').send(`<!doctype html><html dir="rtl" lang="fa"><meta charset="utf
 })
 function editor(k,p={}){
 const shop=k==='shop'
-return `<details><summary>${esc(p.title)||'+ '+(shop?'محصول جدید':'مقاله جدید')}</summary>`+form('/saleh_admin/content',`<input type="hidden" name="id" value="${p.id||0}"><input type="hidden" name="kind" value="${k}">`+field('title','عنوان',p.title,'required maxlength="75"')+area('description','توضیح کوتاه برای جستجو',p.description,'required maxlength="165"')+area('body','متن (برای تیتر فرعی ابتدای خط ## و فاصله بگذارید)',p.body,shop?'':'required')+`<label>عکس <input type="file" accept="image/png,image/jpeg,image/webp"><input type="hidden" name="photo"></label>`+(shop?field('price','قیمت تومان',p.price,'required type="number" min="1"')+field('stock','موجودی',p.stock,'required type="number" min="0"'):''),'ذخیره و انتشار')+(p.id?form('/saleh_admin/delete/'+p.id,'','حذف'):'')+'</details>'
+return `<details><summary>${esc(p.title)||'+ '+(shop?'محصول جدید':'مقاله جدید')}</summary>`+form('/saleh_admin/content',`<input type="hidden" name="id" value="${p.id||0}"><input type="hidden" name="kind" value="${k}">`+field('title','عنوان',p.title,'required maxlength="75"')+area('description','توضیح کوتاه برای جستجو',p.description,'required maxlength="165"')+area('body','متن (تیتر با ## و فاصله، لینک محصول مانند [رز مخملی](/shop/1))',p.body,shop?'':'required')+`<label>عکس <input type="file" accept="image/png,image/jpeg,image/webp"><input type="hidden" name="photo"></label>`+(shop?field('price','قیمت تومان',p.price,'required type="number" min="1"')+field('stock','موجودی',p.stock,'required type="number" min="0"'):''),'ذخیره و انتشار')+(p.id?form('/saleh_admin/delete/'+p.id,'','حذف'):'')+'</details>'
 }
-app.use('/saleh_admin',(q,r,next)=>q.admin?next():page(q,r,'مدیریت',`<section class="narrow"><h1>مدیریت گل نرگس</h1>${form('/login',field('phone','نام کاربری')+pw,'ورود')}</section>`))
+app.use('/saleh_admin',(q,r,next)=>q.admin?next():authPage(q,r,'admin'))
 app.get('/saleh_admin',(q,r)=>{
 const orders=all('SELECT * FROM orders ORDER BY id DESC'),s=q.settings
 page(q,r,'مدیریت',`<section class="panel"><div class="heading"><h1>مدیریت گل نرگس</h1>${form('/logout','','خروج')}</div>
@@ -181,7 +237,13 @@ ${['shop','journal'].map(k=>`<h2 id="${k}">${k==='shop'?'محصولات':'مقا
 <h2 id="report">گزارش خرید</h2><p>${fa(orders.length)} سفارش • جمع فاکتورها ${money(orders.reduce((s,o)=>s+total(JSON.parse(o.items))+o.adjust,0))}</p>${orders.map(o=>order(o,true)).join('')}</section>`)
 })
 app.post('/saleh_admin/rates',(q,r)=>{
-run('UPDATE rates SET rose=?,tulip=?,narcissus=?,wrap=?',...[0,1,2,3].map(i=>number(q.body['p'+i],1,10000000)))
+const values=Array.from({length:names.length+1},(_,i)=>number(q.body['p'+i],1,10000000))
+db.exec('BEGIN IMMEDIATE')
+try{
+  run('UPDATE rates SET rose=?,tulip=?,narcissus=?,wrap=?',values[0],values[1],values[2],values.at(-1))
+  for(let i=3;i<names.length;i++)run('UPDATE extra_flowers SET price=? WHERE id=?',values[i],i)
+  db.exec('COMMIT')
+}catch(error){db.exec('ROLLBACK');throw error}
 r.redirect('/saleh_admin')
 })
 app.post('/saleh_admin/settings',(q,r)=>{
@@ -215,6 +277,11 @@ app.get('/sitemap.xml',(q,r)=>r.type('xml').send('<urlset xmlns="http://www.site
 app.use((q,r)=>page(q,r.status(404),'پیدا نشد','<section>صفحه پیدا نشد. <a href="/">خانه</a></section>'))
 app.use((e,q,r,next)=>{if(!e.status)console.error(e);page(q,r.status(e.status||500),'خطا','<section><h2>'+esc(e.status===400?e.message:'درخواست انجام نشد')+'</h2><button id="back">بازگشت</button></section>')})
 module.exports=app.listen(port,prod?'0.0.0.0':'127.0.0.1',()=>console.log(base))
+
+
+
+
+
 
 
 

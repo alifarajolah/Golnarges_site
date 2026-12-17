@@ -1,6 +1,7 @@
 const catalog={
-  names:['رز','لاله','نرگس'],
-  colors:['صورتی','قرمز','سفید','بنفش','زرد','هلویی','زرشکی','یاسی'],
+  names:require('./flowers').types.map(f=>f.name),
+  defaults:require('./flowers').types.map(f=>f.color),
+  colors:['صورتی','قرمز','سفید','بنفش','زرد','هلویی','زرشکی','یاسی','آبی'],
   papers:['صورتی','کرم','سبز','سفید','یاسی','ذغالی','آبی مه‌آلود','کرافت'],
   ribbons:['زرشکی','صورتی','شامپاینی','سبز','سفید','بنفش','مشکی','طلایی'],
   styles:['کره‌ای','بادبزنی','کلاسیک','بدون کاغذ'],
@@ -16,11 +17,11 @@ function studioView({icon,form,q,rates}){
       <div class="hint">${icon('move')} گل را جابه‌جا کن، زمینه را بکش تا بچرخد</div>
     </div>
     <div class="designer">
-      <h1>دسته‌گل خودت رو بساز</h1>
+      <h1>طراحی دسته‌گل</h1>
       <div class="tabs">${['گل‌ها','کاغذ','روبان'].map((name,i)=>`<button data-tab="${i}" aria-pressed="${!i}">${icon(['flower-2','layers','ribbon'][i])}${name}</button>`).join('')}</div>
       <div class="edit-panel">
         <div data-panel="0">
-          <div class="options">${catalog.names.map((n,i)=>`<button data-flower="${i}"><img src="/${i}.webp" alt="">${n} +</button>`).join('')}</div>
+          <div class="varieties"><label for="variety-search">انتخاب گل</label><input id="variety-search" type="search" placeholder="جستجو در ۲۰ نوع گل"></div><div class="options">${catalog.names.map((n,i)=>`<button data-flower="${i}"><img src="/${i}.webp" alt="">${n} +</button>`).join('')}</div>
           <div class="row"><div class="picker">${tool('prev','شاخه قبلی','chevron-right')}<b id="selected"></b>${tool('next','شاخه بعدی','chevron-left')}</div>
           <button class="plain" id="remove">${icon('trash-2')} حذف</button></div>
           <div id="colors" class="swatches"></div>
@@ -49,7 +50,7 @@ function designItem(s,{rates,check}){
   const paperColor=choice(papers,wrap),bowColor=choice(ribbons,ribbon)
   const packaging=choice(styles,paper)+(paper===3?'':' '+paperColor)+' • '+choice(bows,bow)+(bow===3?'':' '+bowColor)
   const prices=rates()
-  let price=prices[3]
+  let price=prices.at(-1)
   const counts=new Map()
   const flowers=d.flowers.map(f=>{
     check(f&&typeof f==='object')
@@ -64,4 +65,6 @@ function designItem(s,{rates,check}){
   return {title:'دسته‌گل اختصاصی',image:'/hero.webp',price,qty:1,details,design:JSON.stringify({version,flowers,wrap,paper,bow,ribbon})}
 }
 module.exports={studioView,designItem,catalog}
+
+
 

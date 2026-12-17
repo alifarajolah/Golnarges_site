@@ -1,6 +1,6 @@
 const assert=require('node:assert/strict')
 const {chromium}=require('playwright-core')
-Object.assign(process.env,{PORT:'3189',DB_PATH:':memory:',NODE_ENV:'test',SITE_URL:'http://127.0.0.1:3189',ADMIN_PASSWORD:'1234'})
+Object.assign(process.env,{PORT:'3189',DB_PATH:':memory:',NODE_ENV:'test',SITE_URL:'http://127.0.0.1:3189',ADMIN_PASSWORD:'test-admin-only'})
 const server=require('./server')
 async function test(){
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
@@ -13,15 +13,17 @@ page.on('response',r=>{if(r.status()>=400)errors.push([r.url(),r.status()])})
 const go=path=>page.goto(path),click=s=>page.locator(s).first().click(),fill=(n,v)=>page.fill('[name='+n+']',v)
 await go('/')
 await page.evaluate(()=>document.fonts.ready)
+await page.waitForTimeout(1200)
 await page.screenshot({path:'desktop.jpg'})
 await page.setViewportSize({width:390,height:844})
+await page.waitForTimeout(850)
 await page.screenshot({path:'mobile.jpg'})
 for(const p of ['/shop','/journal','/journal/5','/about','/studio','/cart']){
 await go(p)
 assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),p)
 }
-await go('/login?next=/studio')
-await fill('phone','09120000000');await fill('password','test12345');await click('summary');await fill('name','مشتری');await click('main button')
+await go('/login?mode=register&next=/studio')
+await fill('phone','09120000000');await fill('password','test12345');await fill('name','مشتری');await click('#auth [type=submit]')
 await page.setViewportSize({width:1240,height:850})
 await page.waitForSelector('#colors button')
 await page.waitForTimeout(800)
@@ -60,7 +62,7 @@ await page.waitForSelector('#order1');assert.equal(await page.locator('.line').c
 const admin=await browser.newPage({baseURL:process.env.SITE_URL})
 admin.setDefaultTimeout(5000)
 await admin.goto('/saleh_admin')
-await admin.fill('[name=phone]','admin');await admin.fill('[name=password]','1234');await admin.click('main button')
+await admin.fill('[name=phone]','admin');await admin.fill('[name=password]','test-admin-only');await admin.click('#auth [type=submit]');await admin.waitForSelector('#report')
 await admin.click('#order1 summary')
 await admin.selectOption('[name=status]','3')
 await admin.fill('[name=adjust]','-5000')
@@ -72,16 +74,16 @@ const dl=page.waitForEvent('download');await click('[href*=download]');assert.eq
 await admin.click('#journal + details summary')
 for(const key of ['title','description','body'])await admin.fill('#journal + details [name='+key+']','تست مقاله')
 await admin.click('#journal + details button')
-assert((await (await go('/sitemap.xml')).text()).includes('/journal/7'))
+assert((await (await go('/sitemap.xml')).text()).includes('/journal/30'))
 await admin.click('#shop + details summary')
 for(const [key,value] of Object.entries({title:'تست محصول',description:'توضیح',price:'90000',stock:'4'}))await admin.fill('#shop + details [name='+key+']',value)
 await admin.setInputFiles('#shop + details input[type=file]','public/2.webp')
 await admin.click('#shop + details button')
 await admin.waitForSelector('summary:has-text("تست محصول")')
-assert((await (await go('/shop/8')).text()).includes('تست محصول'))
+assert((await (await go('/shop/31')).text()).includes('تست محصول'))
 await admin.click('summary:has-text("تست محصول")')
 admin.once('dialog',d=>d.accept())
-await admin.click('form[action="/saleh_admin/delete/8"] button')
+await admin.click('form[action="/saleh_admin/delete/31"] button')
 await admin.waitForSelector('summary:has-text("تست محصول")',{state:'detached'})
 await admin.click('#order1 .model')
 await admin.waitForSelector('#sum:not(:empty)')
@@ -92,6 +94,13 @@ console.log('OK')
 }finally{await browser.close()}
 }
 test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>server.close())
+
+
+
+
+
+
+
 
 
 

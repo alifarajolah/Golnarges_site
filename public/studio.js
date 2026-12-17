@@ -16,7 +16,7 @@ function decode(raw){
     const {paper=0,bow=0,ribbon=0}=d
     if(!valid(paper,0,3)||!valid(bow,0,3)||!valid(ribbon,0,7))return
     const flowers=d.flowers.map((f,i)=>{
-      if(!valid(f.t,0,2)||!valid(f.c,0,7))throw Error()
+      if(!valid(f.t,0,catalog.names.length-1)||!valid(f.c,0,colors.length-1))throw Error()
       if(d.version===2){
         if(!valid(f.x,-237,237)||!valid(f.z,-237,237)||!valid(f.y,85,300))throw Error()
         return f
@@ -170,7 +170,7 @@ function update(){
   $('#undo').disabled=!undo.length;$('#redo').disabled=!redo.length
   $('#remove').disabled=flowers.length===1
   document.querySelectorAll('[data-flower]').forEach(b=>b.disabled=flowers.length>=25)
-  $('#sum').textContent=flowers.length.toLocaleString('fa')+' شاخه • '+flowers.reduce((s,f)=>s+prices[f.t],prices[3]).toLocaleString('fa')+' تومان'
+  $('#sum').textContent=flowers.length.toLocaleString('fa')+' شاخه • '+flowers.reduce((s,f)=>s+prices[f.t],prices.at(-1)).toLocaleString('fa')+' تومان'
   const data=JSON.stringify(design)
   sessionStorage.setItem('bouquet',data)
   if($('#design'))$('#design').value=data
@@ -182,7 +182,7 @@ document.querySelectorAll('[data-flower]').forEach(b=>b.onclick=()=>change(()=>{
   const t=+b.dataset.flower
   current=design.flowers.length
   const free=Array.from({length:25},(_,i)=>placement(i)).find(p=>design.flowers.every(f=>Math.hypot(f.x-p.x,f.z-p.z,f.y-p.y)>62))
-  design.flowers.push({t,c:t===2?2:0,...(free||placement(current))})
+  design.flowers.push({t,c:catalog.defaults[t],...(free||placement(current))})
   rebuild()
 }))
 $('#remove').onclick=()=>change(()=>{
@@ -275,3 +275,21 @@ function end(e){
 host.onlostpointercapture=host.onpointerup=host.onpointercancel=end
 rebuild();update()
 
+
+const search=$('#variety-search')
+const options=document.querySelectorAll('[data-flower]')
+const empty=document.createElement('small')
+empty.textContent='گلی با این نام پیدا نشد.'
+empty.hidden=true
+$('.options').append(empty)
+const normalized=s=>s.replace(/[\s‌]/g,'').replace(/ي/g,'ی').replace(/ك/g,'ک').replace(/آ/g,'ا')
+options.forEach((b,i)=>b.title=catalog.names[i]+' • '+prices[i].toLocaleString('fa')+' تومان')
+search.oninput=()=>{
+  let found=0
+  options.forEach((b,i)=>{
+    b.hidden=!normalized(catalog.names[i]).includes(normalized(search.value))
+    if(!b.hidden)found++
+  })
+  empty.hidden=found>0
+  $('.options').scrollTop=0
+}

@@ -1,6 +1,6 @@
 import * as T from '/three/three.module.js'
 const {sin,cos,PI,abs,pow}=Math, tau=2*PI, V=T.Vector3
-export const colors=['#f18fab','#cf244e','#fff8e4','#9664c7','#ffca4f','#ffac84','#91163e','#d1afea']
+export const colors=['#f18fab','#cf244e','#fff8e4','#9664c7','#ffca4f','#ffac84','#91163e','#d1afea','#769bdc']
 export const papers=['#eeb6c4','#ebdac1','#90aa98','#fff9ed','#c2b0da','#38353c','#9ab6cf','#b58662']
 export const ribbons=['#9e1745','#e983a2','#deb990','#446c54','#fff4e6','#825297','#25212c','#d79b3f']
 const matte=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.74})
@@ -38,7 +38,8 @@ class Surface {
 function polar(a,r,y,shade,light){return [sin(a)*r,y,cos(a)*r,shade,light]}
 export function bloom(f,index){
   const skin=new Surface(), color=colors[f.c]
-  if(f.t===0){
+  if(f.t>=3)variety(skin,f.t,color)
+  else if(f.t===0){
     // Stagger the overlapping cups and turn the outer petal lips outwards.
     for(let i=0;i<32;i++){
       const k=i/31,a=2.4*i,spread=1.65-k*.97,open=.93+.09*sin(index*3)
@@ -178,5 +179,66 @@ export function wrapping({wrap,paper,bow,ribbon}){
     group.add(satin.mesh(silk))
   }
   return group
+}
+
+
+// Petal count, length, half-width, cup depth, rim curl, disc radius.
+const forms={
+  3:[13,.52,.33,.41,.035,.075],4:[32,.78,.101,.06,.025,.345],
+  5:[6,.78,.22,.46,.026,.068],6:[32,.48,.245,.47,.093,0],
+  7:[45,.64,.082,.14,.012,.17],8:[5,.56,.295,.12,.02,.1],
+  9:[6,.52,.19,.33,.027,.063],11:[22,.52,.09,.045,.009,.15],
+  12:[38,.65,.29,.45,.054,0],14:[6,.58,.21,.4,.06,.066],
+  17:[41,.51,.23,.39,.015,0],19:[64,.47,.081,.38,.01,.055]
+}
+function variety(s,t,color){
+  if(t===10||t===15){
+    // Heart-shaped anthurium spathe or rolled calla with a central spadix.
+    s.patch(32,18,color,(u,v)=>{
+      const a=(u-.5)*6.8,r=.078+.38*v
+      if(t===10)return [Math.sin(a)*r*(1-.23*cos(a)),v*(.22+.42*cos(a)),v*(.33+.36*cos(a)),.63+.36*v]
+      return polar(a,r*(.5+.47*v),v*(.81+.35*cos(a))-.06*u,.6+.5*v)
+    })
+    s.bead(0,.35,.08,.063,0xffcf4e,5.7)
+    return
+  }
+  if([13,16,18].includes(t)){
+    const count=t===13?39:t===16?48:26
+    for(let i=0;i<count;i++){
+      const a=i*2.4,v=i/count,r=t===16?.085:.52*Math.sqrt(v)
+      const x=r*cos(a),z=r*sin(a),y=t===16?v*1.25:.63-.39*v+.055*sin(i*7)
+      s.patch(4,1,0x597d4b,(u,h)=>[x*h+.01*sin(u*tau),y*h,z*h+.01*cos(u*tau)])
+      if(t===16)s.bead(x,y,z,.049,color,1.66)
+      else for(let j=0;j<4;j++){
+        const angle=j*PI/2+a,d=t===13?.074:.033
+        s.bead(x+sin(angle)*d,y,z+cos(angle)*d,d*1.08,color,.6)
+      }
+    }
+    return
+  }
+  const [count,length,width,depth,ruffle,core]=forms[t]
+  for(let j=0;j<count;j++){
+    const layer=j/count,a=count<10?j*tau/count:j*2.4
+    const iris=t===14&&j%2
+    s.patch(9,9,color,(u,v)=>{
+      const edge=2*u-1,w=sin(PI*v*.99)**.62
+      const x=edge*width*w,dist=length*(.4+.6*layer)
+      const radius=v*(count<10?length:dist)+.028-.05*edge*edge*w
+      const y=depth*v*(1.55-layer)+.09*w+edge*edge*w*.065+ruffle*sin(19*u+j)*v-(iris?.62:0)*v*v
+      return [cos(a)*x+radius*sin(a),y,cos(a)*radius-sin(a)*x,.39+.47*v+.25*layer,.036*v**4]
+    })
+  }
+  if(core){
+    const dark=t===4||t===7
+    s.bead(0,.135,0,core,dark?0x57321c:0xffb120,.55)
+    if(dark)for(let i=0;i<50;i++){
+      const r=core*Math.sqrt(i/50)
+      s.bead(r*sin(i*2.4),.15+.53*core*Math.sqrt(1-i/50),r*cos(i*2.4),.023,i%2?0x8c5820:0x49271c)
+    }
+    if(t===5||t===9)for(let i=0;i<6;i++){
+      s.patch(4,1,0xbb9235,(u,h)=>[.16*h*cos(i)+.012*sin(u*tau),.56*h,.16*h*sin(i)+.012*cos(u*tau)])
+      s.bead(.16*cos(i),.56,.16*sin(i),.033,0x853929,2)
+    }
+  }
 }
 

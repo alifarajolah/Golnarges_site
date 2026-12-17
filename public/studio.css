@@ -33,3 +33,10 @@
 @media(max-width:780px){.studio{padding:10px 0 36px;gap:16px}.designer{max-width:100%}.scene{border-radius:20px;position:sticky;top:0;z-index:2}#canvas{height:clamp(280px,43svh,440px)}.toolbar{top:10px}.toolbar button,.toolbar #rotate{width:34px;height:34px}.history{right:10px}.view{left:10px}.hint{font-size:11px;bottom:6px}.designer h1{font-size:24px;margin:0 0 12px}.edit-panel{min-height:320px}.studio .options{gap:6px}.swatches button{width:9.5%}.studio .options img{width:34px;height:34px}.designer #sum{font-size:18px}.tabs button{padding:6px}.picker{gap:6px}}
 @media(max-height:620px){.scene{position:relative}}
 .selection{position:absolute;display:none;width:15px;height:15px;border:3px solid white;background:var(--wine);box-shadow:0 0 0 4px #ffffff66,0 1px 5px #45212e66;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}.selection.visible{display:block}
+.designer .varieties{display:flex;align-items:center;gap:12px;margin:0 0 8px}.designer .varieties label{margin:0;white-space:nowrap;font-weight:bold}.varieties input{font-size:14px;padding:6px 12px;border-radius:20px}
+.studio .options{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));max-height:121px;overflow:auto;align-content:start;scrollbar-color:#d8b3bf transparent;scrollbar-width:thin;padding:3px;gap:7px;overscroll-behavior:contain}
+.studio .options button{font-size:13px;gap:4px;padding:6px 3px;min-height:48px;line-height:1.55}.studio .options img{width:32px;height:32px}.options small{grid-column:1/-1}
+.studio .swatches button{width:min(9%,38px)}.studio .scene{align-self:center}
+@media(max-width:1100px){.studio .options{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){.scene{align-self:stretch}.studio .options{max-height:115px}.designer .varieties{gap:7px}.designer .varieties label{font-size:13px}}
+@media(min-width:781px){.studio .scene{align-self:start;position:sticky;top:16px}}
